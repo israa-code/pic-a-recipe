@@ -66,7 +66,7 @@ const ImageLink = ({setImgUrl, setDataIng, dataIngredient}) => {
             </div>
             {cameraActive && (
             <>
-                <CameraCapture />
+                <CameraCapture setImgUrl={setImgUrl} />
                 <button type="button" onClick={() => setCameraActive(false)}>
                     Close Camera
                 </button>

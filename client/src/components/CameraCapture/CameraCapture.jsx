@@ -16,14 +16,16 @@ const describeError = (error) => {
   }
 };
 
-//Show live camera feed
-const CameraCapture = () => {
+const CameraCapture = ({setImgUrl}) => {
   const videoRef = useRef(null);
+
   const [error, setError] = useState('');
   const [starting, setStarting] = useState(true); 
+  const [shot, setShot] = useState(null);
 
   useEffect(() => {
     let stream;
+    //ignore results that arrive after cleanup
     let cancelled = false;
 
     const start = async () => {
@@ -63,11 +65,46 @@ const CameraCapture = () => {
     };
   }, []);
 
+  useEffect(() => {
+    return () => {
+      if (shot) URL.revokeObjectURL(shot.url);
+    };
+  }, [shot]);
+
+  const handleCapture = () => {
+    const video = videoRef.current;
+    if (!video || !video.videoWidth) return;
+
+    const canvas = document.createElement('canvas');
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+
+    canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
+
+    canvas.toBlob(
+      (blob) => {
+        if (!blob) {
+          setError('Could not capture the photo. Please try again.');
+          return;
+        }
+        const url = URL.createObjectURL(blob);
+        setShot({blob, url});
+        setImgUrl(url);
+      }
+      ,
+      'image/jpeg',
+      0.85);
+  }
+
     return (
       <div>
         <video ref={videoRef} autoPlay playsInline muted />
         {starting && !error && <p>Starting Camera...</p>}
         {error && <p role='alert'>{error}</p>}
+
+        <button type='button' onClick={handleCapture} disabled={starting || !!error}>
+          Capture
+        </button>
       </div>
   );
 };
