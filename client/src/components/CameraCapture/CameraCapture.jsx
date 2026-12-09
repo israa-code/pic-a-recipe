@@ -19,43 +19,55 @@ const describeError = (error) => {
 const CameraCapture = ({setImgUrl}) => {
   const videoRef = useRef(null);
 
-  const [error, setError] = useState('');
+  const [startupError, setStartupError] = useState(''); // Camera couldn't start; disables Capture
+  const [captureError, setCaptureError] = useState(''); // One capture failed; camera still works
   const [starting, setStarting] = useState(true); 
   const [shot, setShot] = useState(null);
 
+  // Starts the camera in live mode, stops it in review mode (re-runs when shot changes)
   useEffect(() => {
+    if (shot) {
+      // Review mode: don't start the camera. The previous run's cleanup already stopped it.
+      // This run owns the photo's URL, so it frees it when we retake or unmount.
+      return () => URL.revokeObjectURL(shot.url); 
+    }
+
     let stream;
-    //ignore results that arrive after cleanup
+    // Ignore results that arrive after cleanup
     let cancelled = false;
 
     const start = async () => {
-      //insecure context, exiting early, avoid registering the camera
+      // No camera API available (e.g. page served over http); show a message and stop
       if (!navigator.mediaDevices?.getUserMedia) {
-        setError('Try opening this page in Chrome or Safari.');
+        setStartupError('Camera access needs a secure (https) connection and a supported browser. Try Chrome or Safari.');
         setStarting(false);
         return; 
       }
+
+      setStarting(true);
+      setStartupError('');
 
       try {
         const s = await navigator.mediaDevices.getUserMedia({
           video: { facingMode: 'environment' } 
         });
 
-        //cleanup already ran before stream arrived, so stop the tracks  
+        // Cleanup already ran before stream arrived, so stop the tracks  
         if (cancelled) { 
           s.getTracks().forEach((track) => track.stop());
           return;
         }
+        // Saved outside this try block so the cleanup function can stop it
+        stream = s;
+        videoRef.current.srcObject = s;
 
-          stream = s;
-          videoRef.current.srcObject = s;
-        } catch (error) {
-          console.error('Camera error:', error.name, error.message);
-          if (!cancelled) setError(describeError(error));
+        } catch (err) {
+            console.error('Camera error:', err.name, err.message);
+            if (!cancelled) setStartupError(describeError(err));
         } finally {
-          if (!cancelled) setStarting(false);
+            if (!cancelled) setStarting(false);
         }
-    }
+    };
 
     start();
     
@@ -63,17 +75,14 @@ const CameraCapture = ({setImgUrl}) => {
       cancelled = true;
       stream?.getTracks().forEach((track) => track.stop());
     };
-  }, []);
-
-  useEffect(() => {
-    return () => {
-      if (shot) URL.revokeObjectURL(shot.url);
-    };
   }, [shot]);
 
   const handleCapture = () => {
     const video = videoRef.current;
+    // VideoWidth is 0 until the first frame arrives; capturing gives an empty image
     if (!video || !video.videoWidth) return;
+
+    setCaptureError('');
 
     const canvas = document.createElement('canvas');
     canvas.width = video.videoWidth;
@@ -84,27 +93,44 @@ const CameraCapture = ({setImgUrl}) => {
     canvas.toBlob(
       (blob) => {
         if (!blob) {
-          setError('Could not capture the photo. Please try again.');
+          setCaptureError('Could not capture the photo. Please try again.');
           return;
         }
         const url = URL.createObjectURL(blob);
         setShot({blob, url});
-        setImgUrl(url);
       }
       ,
       'image/jpeg',
       0.85);
   }
+  
+  const handleRetake = () => setShot(null);
+
+  const handleUse = () => {
+    const file = new File([shot.blob], `photo-${Date.now()}.jpg`, {type: 'image/jpeg'});
+    console.log('Captured file:', file);
+    setImgUrl(URL.createObjectURL(file));
+  };
 
     return (
       <div>
-        <video ref={videoRef} autoPlay playsInline muted />
-        {starting && !error && <p>Starting Camera...</p>}
-        {error && <p role='alert'>{error}</p>}
-
-        <button type='button' onClick={handleCapture} disabled={starting || !!error}>
-          Capture
-        </button>
+        {shot ? (
+          <>
+            <img src={shot.url} alt='Captured preview' />
+            <button type='button' onClick={handleRetake} >Retake</button>
+            <button type='button' onClick={handleUse} >Use</button>
+          </>
+        ) : (
+          <>
+            <video ref={videoRef} autoPlay playsInline muted />
+            {starting && !startupError && <p>Starting Camera...</p>}
+            <button type='button' onClick={handleCapture} disabled={starting || !!startupError}>
+              Capture
+            </button>
+            {startupError && <p role='alert'>{startupError}</p>}
+            {captureError && <p role='alert'>{captureError}</p>}
+          </>
+        )}
       </div>
   );
 };
