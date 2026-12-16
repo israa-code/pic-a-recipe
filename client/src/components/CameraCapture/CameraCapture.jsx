@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState} from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 const describeError = (error) => {
   switch (error?.name) {
@@ -12,7 +12,7 @@ const describeError = (error) => {
     case 'TrackStartError':
       return 'The camera is being used by another app. Close it and try again.';
     default:
-      return 'Could not start the camera.'
+      return 'Could not start the camera.';
   }
 };
 
@@ -21,15 +21,17 @@ const CameraCapture = ({setImgUrl}) => {
 
   const [startupError, setStartupError] = useState(''); // Camera couldn't start; disables Capture
   const [captureError, setCaptureError] = useState(''); // One capture failed; camera still works
-  const [starting, setStarting] = useState(true); 
+  const [starting, setStarting] = useState(true);
   const [shot, setShot] = useState(null);
+  const [facingMode, setFacingMode] = useState('environment');
+  const [canFlip, setCanFlip] = useState(false);
 
-  // Starts the camera in live mode, stops it in review mode (re-runs when shot changes)
+  // Starts the camera in live mode, stops it in review mode
   useEffect(() => {
     if (shot) {
       // Review mode: don't start the camera. The previous run's cleanup already stopped it.
       // This run owns the photo's URL, so it frees it when we retake or unmount.
-      return () => URL.revokeObjectURL(shot.url); 
+      return () => URL.revokeObjectURL(shot.url);
     }
 
     let stream;
@@ -41,19 +43,25 @@ const CameraCapture = ({setImgUrl}) => {
       if (!navigator.mediaDevices?.getUserMedia) {
         setStartupError('Camera access needs a secure (https) connection and a supported browser. Try Chrome or Safari.');
         setStarting(false);
-        return; 
+        return;
       }
 
       setStarting(true);
       setStartupError('');
 
       try {
-        const s = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: 'environment' } 
-        });
-
-        // Cleanup already ran before stream arrived, so stop the tracks  
-        if (cancelled) { 
+        let s;
+        try {
+          s = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: { ideal: facingMode } }
+          });
+        } catch (err) {
+          // Some browsers throw OverconstrainedError anyway; retry with any camera
+          if (err.name !== 'OverconstrainedError') throw err;
+          s = await navigator.mediaDevices.getUserMedia({ video: true });
+        }
+        // Cleanup already ran before stream arrived, so stop the tracks 
+        if (cancelled) {
           s.getTracks().forEach((track) => track.stop());
           return;
         }
@@ -61,25 +69,33 @@ const CameraCapture = ({setImgUrl}) => {
         stream = s;
         videoRef.current.srcObject = s;
 
+        try {
+          const devices = await navigator.mediaDevices.enumerateDevices();
+          if (!cancelled) {
+            setCanFlip(devices.filter((d) => d.kind === 'videoinput').length > 1);
+          }
         } catch (err) {
-            console.error('Camera error:', err.name, err.message);
-            if (!cancelled) setStartupError(describeError(err));
-        } finally {
-            if (!cancelled) setStarting(false);
+          // Flip is optional, so a failure here shouldn't break the camera
+          console.warn('Flip unavailable, could not list cameras:', err.name, err.message);
         }
+      } catch (err) {
+        console.error('Camera error:', err.name, err.message);
+        if (!cancelled) setStartupError(describeError(err));
+      } finally {
+        if (!cancelled) setStarting(false);
+      }
     };
 
     start();
-    
     return () => {
       cancelled = true;
       stream?.getTracks().forEach((track) => track.stop());
     };
-  }, [shot]);
+  }, [facingMode, shot]); // re-runs when the camera is flipped or a photo is taken/retaken
 
   const handleCapture = () => {
     const video = videoRef.current;
-    // VideoWidth is 0 until the first frame arrives; capturing gives an empty image
+    // video.videoWidth is 0 until the first frame arrives; capturing gives an empty image
     if (!video || !video.videoWidth) return;
 
     setCaptureError('');
@@ -97,41 +113,46 @@ const CameraCapture = ({setImgUrl}) => {
           return;
         }
         const url = URL.createObjectURL(blob);
-        setShot({blob, url});
-      }
-      ,
+        setShot({ blob, url });
+      },
       'image/jpeg',
       0.85);
-  }
-  
+  };
+
+  const handleFlip = () => {
+    setFacingMode((prev) => (prev === 'environment' ? 'user' : 'environment'));
+  };
+
   const handleRetake = () => setShot(null);
 
   const handleUse = () => {
-    const file = new File([shot.blob], `photo-${Date.now()}.jpg`, {type: 'image/jpeg'});
-    console.log('Captured file:', file);
+    const file = new File([shot.blob], `photo-${Date.now()}.jpg`, { type: 'image/jpeg' });
+    // TEMPORARY LEAK: the parent should receive the File and create/revoke its own URL.
     setImgUrl(URL.createObjectURL(file));
   };
 
-    return (
-      <div>
-        {shot ? (
-          <>
-            <img src={shot.url} alt='Captured preview' />
-            <button type='button' onClick={handleRetake} >Retake</button>
-            <button type='button' onClick={handleUse} >Use</button>
-          </>
-        ) : (
-          <>
-            <video ref={videoRef} autoPlay playsInline muted />
-            {starting && !startupError && <p>Starting Camera...</p>}
-            <button type='button' onClick={handleCapture} disabled={starting || !!startupError}>
-              Capture
-            </button>
-            {startupError && <p role='alert'>{startupError}</p>}
-            {captureError && <p role='alert'>{captureError}</p>}
-          </>
-        )}
-      </div>
+  return (
+    <div>
+      {shot ? (
+        <>
+          <img src={shot.url} alt='Captured preview' />
+          <button type='button' onClick={handleRetake}>Retake</button>
+          <button type='button' onClick={handleUse}>Use</button>
+        </>
+      ) : (
+        <>
+          <video ref={videoRef} autoPlay playsInline muted
+                  style={{ transform: facingMode === 'user' ? 'scaleX(-1)' : undefined }} />
+          {starting && !startupError && <p>Starting Camera...</p>}
+          <button type='button' onClick={handleCapture} disabled={starting || !!startupError}>
+            Capture
+          </button>
+          {canFlip && <button type='button' onClick={handleFlip} disabled={starting}>Flip</button>}
+          {startupError && <p role='alert'>{startupError}</p>}
+          {captureError && <p role='alert'>{captureError}</p>}
+        </>
+      )}
+    </div>
   );
 };
 
