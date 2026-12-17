@@ -2,12 +2,12 @@
 
 #  🍽️ Pic-a-Recipe 📷
 
-### Pic-a-Recipe is a full-stack web app that uses AI-powered image recognition to turn ingredient images into personalized recipe ideas.
+### Pic-a-Recipe is a full-stack web app that uses Gemini for image recognition to turn ingredient images into personalized recipe ideas.
 
 [![React](https://img.shields.io/badge/React-19-61DAFB?style=for-the-badge&logo=react&logoColor=white)](https://react.dev/)
 [![Vite](https://img.shields.io/badge/Vite-6-646CFF?style=for-the-badge&logo=vite&logoColor=white)](https://vitejs.dev/)
 [![Node.js](https://img.shields.io/badge/Node.js-Express-339933?style=for-the-badge&logo=node.js&logoColor=white)](https://nodejs.org/)
-[![Clarifai](https://img.shields.io/badge/Clarifai-AI%20Vision-1955FF?style=for-the-badge)](https://clarifai.com/)
+[![Gemini AI](https://img.shields.io/badge/Google%20Gemini-%20AI-1955FF?style=for-the-badge)](https://aistudio.google.com/docs?codelanguage=javascript)
 [![Spoonacular](https://img.shields.io/badge/Spoonacular-Recipe%20API-green?style=for-the-badge)](https://spoonacular.com/food-api)
 
 
@@ -17,7 +17,7 @@
 
 ## About 
 
-**Pic-a-Recipe** is a full-stack web application built to help individuals discover recipes from the ingredients they have at home. The application is designed to minimize the search and mental load of deciding on a meal. This is accomplished using Clarifai’s AI-powered food-image recognition model to identify food ingredients from a photo URL. The application then provides personalized recipe suggestions based on the identified food ingredients via the Spoonacular API
+**Pic-a-Recipe** is a full-stack web application built to help individuals discover recipes from the ingredients they have at home. The application is designed to minimize the search and mental load of deciding on a meal. This is accomplished using the Gemini model to identify food ingredients from a photo. The application then provides personalized recipe suggestions based on the identified food ingredients through the Spoonacular API
 
 ---
 
