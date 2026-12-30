@@ -16,7 +16,7 @@ const describeError = (error) => {
   }
 };
 
-const CameraCapture = ({setImgUrl}) => {
+const CameraCapture = ({ onCapture, onClose }) => {
   const videoRef = useRef(null);
 
   const [startupError, setStartupError] = useState(''); // Camera couldn't start; disables Capture
@@ -33,7 +33,7 @@ const CameraCapture = ({setImgUrl}) => {
       // This run owns the photo's URL, so it frees it when we retake or unmount.
       return () => URL.revokeObjectURL(shot.url);
     }
-
+    // start the camera
     let stream;
     // Ignore results that arrive after cleanup
     let cancelled = false;
@@ -127,8 +127,7 @@ const CameraCapture = ({setImgUrl}) => {
 
   const handleUse = () => {
     const file = new File([shot.blob], `photo-${Date.now()}.jpg`, { type: 'image/jpeg' });
-    // TEMPORARY LEAK: the parent should receive the File and create/revoke its own URL.
-    setImgUrl(URL.createObjectURL(file));
+    onCapture(file);
   };
 
   return (
@@ -152,6 +151,7 @@ const CameraCapture = ({setImgUrl}) => {
           {captureError && <p role='alert'>{captureError}</p>}
         </>
       )}
+      <button type="button" onClick={onClose}>Close Camera</button>
     </div>
   );
 };

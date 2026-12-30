@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import './ImageLink.css'    
 import CameraCapture from '../CameraCapture/CameraCapture.jsx';
 const API_URL = import.meta.env.VITE_API_URL;
@@ -6,11 +6,18 @@ const API_URL = import.meta.env.VITE_API_URL;
 const ImageLink = ({setImgUrl, setDataIng, dataIngredient}) => { 
     const [file, setFile] = useState(null);
     const [errorMessage, setErrorMessage] = useState(''); 
-    const [cameraActive, setCameraActive] = useState(false);
+    const [showCamera, setShowCamera] = useState(false);
+    const previewUrlRef = useRef(null);
     //state changes       
     useEffect(() => {
         console.log('dataIngredient updated: ', dataIngredient);
     }, [dataIngredient]);
+
+    useEffect(() => {
+        return () => {
+            if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current);
+        };
+    }, []);
 
     //The backend handles the request to Gemini and returns the detected ingredients so the API key is secure. 
     const onButtonSubmit = async () => { 
@@ -44,14 +51,27 @@ const ImageLink = ({setImgUrl, setDataIng, dataIngredient}) => {
         }
     }
 
-    const handleImageData = (event) => {
+    const applyImage = (selected) => {
+        setErrorMessage(''); 
+        if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current);
+        previewUrlRef.current = URL.createObjectURL(selected);
+
+        setFile(selected);
+        setImgUrl(previewUrlRef.current); 
+    };
+
+    const handleFileInput = (event) => {
         const selected = event.target.files[0];
         // user cancelled the picker
         if (!selected) return; 
-        
-        setFile(selected);
-        setImgUrl(URL.createObjectURL(selected)); 
-    }
+        applyImage(selected);
+    };
+
+    const handleCameraCapture = (captured) => {
+        setShowCamera(false);
+        applyImage(captured);
+    };
+    
     return (
         <div>
             <p className='f4 black mt2'>
@@ -59,17 +79,17 @@ const ImageLink = ({setImgUrl, setDataIng, dataIngredient}) => {
             </p>
             <div className='center flex flex-column'> 
                 <div className='center pa3 br3 shadow-5 box'>
-                    <button type="button" onClick={() => setCameraActive(true)} >Camera</button>
-                    <input type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" onChange={handleImageData} />
+                    <button type="button" onClick={() => setShowCamera(true)} >Camera</button>
+                    <input type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" onChange={handleFileInput} />
                     <button type="button" onClick={onButtonSubmit}  className='w-20 grow f5 link ph2 pv1 white br1 bg-green b--dark-green'>Detect</button>
                 </div>
             </div>
-            {cameraActive && (
+            {showCamera && (
             <>
-                <CameraCapture setImgUrl={setImgUrl} />
-                <button type="button" onClick={() => setCameraActive(false)}>
-                    Close Camera
-                </button>
+                <CameraCapture 
+                    onCapture={handleCameraCapture}
+                    onClose={() => setShowCamera(false)}
+                />
             </>
             )}
             {errorMessage && <p className='error-message'>{errorMessage}
